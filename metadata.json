@@ -1,0 +1,8 @@
+{
+  "name": "ID-Networks Hub v-25",
+  "description": "A gamified recruitment and talent development ecosystem connecting training participants, alumni, and industry partners through an ID-Points and Trust Score system.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

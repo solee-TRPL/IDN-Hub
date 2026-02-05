@@ -1,0 +1,280 @@
+
+-- 1. Aktifkan ekstensi UUID
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 2. Tabel Profiles (User Data)
+CREATE TABLE IF NOT EXISTS profiles (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email TEXT UNIQUE NOT NULL,
+    name TEXT,
+    role TEXT DEFAULT 'ALUMNI',
+    status TEXT DEFAULT 'PENDING',
+    points INTEGER DEFAULT 0,
+    badge TEXT DEFAULT 'Newbie',
+    skills TEXT[] DEFAULT '{}',
+    subskill_progress JSONB DEFAULT '{}',
+    certificates JSONB DEFAULT '[]',
+    trust_score INTEGER DEFAULT 50,
+    streak INTEGER DEFAULT 0,
+    bio TEXT,
+    batch TEXT,
+    category TEXT,
+    training_program TEXT,
+    invitation_token TEXT,
+    avatar_url TEXT,
+    linkedin TEXT,
+    portfolio TEXT,
+    location TEXT,
+    gallery TEXT[] DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- MIGRATION FIX: Pastikan kolom baru ada jika tabel sudah dibuat sebelumnya
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'avatar_url') THEN
+        ALTER TABLE profiles ADD COLUMN avatar_url TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'linkedin') THEN
+        ALTER TABLE profiles ADD COLUMN linkedin TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'portfolio') THEN
+        ALTER TABLE profiles ADD COLUMN portfolio TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'location') THEN
+        ALTER TABLE profiles ADD COLUMN location TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'certificates') THEN
+        ALTER TABLE profiles ADD COLUMN certificates JSONB DEFAULT '[]';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'training_program') THEN
+        ALTER TABLE profiles ADD COLUMN training_program TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'category') THEN
+        ALTER TABLE profiles ADD COLUMN category TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'batch') THEN
+        ALTER TABLE profiles ADD COLUMN batch TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profiles' AND column_name = 'gallery') THEN
+        ALTER TABLE profiles ADD COLUMN gallery TEXT[] DEFAULT '{}';
+    END IF;
+END $$;
+
+-- SEEDING AKUN ADMIN DEFAULT
+INSERT INTO profiles (email, name, role, status, points, badge, trust_score, bio)
+VALUES (
+    'admin@gmail.com', 
+    'Admin ID-Networks', 
+    'ADMIN', 
+    'ACTIVE', 
+    9999, 
+    'Legend', 
+    100, 
+    'Administrator Utama ID-Networks Talent Portal'
+)
+ON CONFLICT (email) DO NOTHING;
+
+-- 3. Tabel Jobs (Lowongan Pekerjaan)
+CREATE TABLE IF NOT EXISTS jobs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    partner_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    company TEXT NOT NULL,
+    location TEXT NOT NULL,
+    type TEXT NOT NULL,
+    description TEXT,
+    salary TEXT,
+    experience TEXT,
+    is_premium BOOLEAN DEFAULT FALSE,
+    is_verified BOOLEAN DEFAULT TRUE,
+    tags TEXT[] DEFAULT '{}',
+    applicants INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'AKTIF',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 4. Tabel Posts (Feed Official & General)
+CREATE TABLE IF NOT EXISTS posts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    author_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    author_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    type TEXT DEFAULT 'GENERAL' CHECK (type IN ('OFFICIAL', 'GENERAL')),
+    avatar_bg TEXT,
+    badge_color TEXT,
+    likes_count INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 5. Tabel Comments (Komentar pada Post)
+CREATE TABLE IF NOT EXISTS comments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    post_id UUID REFERENCES posts(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    user_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'REWARDED')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 6. Tabel Replies (Balasan Komentar)
+CREATE TABLE IF NOT EXISTS replies (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    comment_id UUID REFERENCES comments(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    user_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL,
+    replying_to TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 7. Tabel Likes (Reaksi/Like)
+CREATE TABLE IF NOT EXISTS likes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    post_id UUID REFERENCES posts(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    user_name TEXT NOT NULL,
+    status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'REWARDED')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(post_id, user_id)
+);
+
+-- 8. Tabel Missions (Tantangan Karier)
+CREATE TABLE IF NOT EXISTS missions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    title TEXT NOT NULL,
+    description TEXT,
+    reward_type TEXT DEFAULT 'OTOMATIS',
+    difficulty TEXT DEFAULT 'EASY',
+    status TEXT DEFAULT 'OPEN',
+    category TEXT DEFAULT 'GENERAL',
+    questions JSONB DEFAULT '[]',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 9. Tabel Store Items (XP Marketplace)
+CREATE TABLE IF NOT EXISTS store_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    stock INTEGER DEFAULT 0,
+    price INTEGER DEFAULT 0,
+    icon_type TEXT DEFAULT 'globe',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 10. Tabel Store Transactions (Riwayat Penukaran)
+CREATE TABLE IF NOT EXISTS store_transactions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    item_id UUID REFERENCES store_items(id) ON DELETE CASCADE,
+    price_at_purchase INTEGER NOT NULL,
+    status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'COMPLETED')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 11. Tabel XP Config (Pengaturan Nilai XP)
+CREATE TABLE IF NOT EXISTS xp_config (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL,
+    description TEXT,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Seed Default XP Values
+INSERT INTO xp_config (key, value, description) VALUES
+('LIKE_REWARD', 3, 'XP didapat saat Alumni like postingan official'),
+('COMMENT_REWARD', 30, 'XP didapat saat komentar disetujui Admin/Partner'),
+('QUIZ_CORRECT', 50, 'XP per jawaban benar di Daily Quiz'),
+('MISSION_EASY', 100, 'XP menyelesaikan Misi Easy'),
+('MISSION_MEDIUM', 200, 'XP menyelesaikan Misi Medium'),
+('MISSION_HARD', 500, 'XP menyelesaikan Misi Hard')
+ON CONFLICT (key) DO NOTHING;
+
+-- 12. Tabel Mission Submissions (Upload Tugas)
+CREATE TABLE IF NOT EXISTS mission_submissions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    mission_id UUID REFERENCES missions(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
+    user_name TEXT,
+    mission_title TEXT,
+    file_url TEXT,
+    status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    feedback TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 13. STORAGE BUCKET SETUP (CRITICAL FOR UPLOAD)
+-- Buat bucket 'certificates' jika belum ada
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('certificates', 'certificates', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- Buat bucket 'company_assets' jika belum ada
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('company_assets', 'company_assets', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- DROP POLICY lama agar tidak konflik
+DROP POLICY IF EXISTS "Public Access Certificates" ON storage.objects;
+DROP POLICY IF EXISTS "Upload Certificates" ON storage.objects;
+DROP POLICY IF EXISTS "Update Certificates" ON storage.objects;
+DROP POLICY IF EXISTS "Public Access Company Assets" ON storage.objects;
+DROP POLICY IF EXISTS "Upload Company Assets" ON storage.objects;
+DROP POLICY IF EXISTS "Update Company Assets" ON storage.objects;
+DROP POLICY IF EXISTS "Delete Company Assets" ON storage.objects;
+
+-- Policy untuk 'certificates' (Public Read/Insert)
+CREATE POLICY "Public Access Certificates" ON storage.objects FOR SELECT USING ( bucket_id = 'certificates' );
+CREATE POLICY "Upload Certificates" ON storage.objects FOR INSERT WITH CHECK ( bucket_id = 'certificates' );
+
+-- Policy untuk 'company_assets' (Public Read/Insert/Update/Delete)
+-- Penting: Policy ini mengizinkan upload publik karena sistem auth kita adalah custom (tabel profiles), bukan Supabase Auth native sepenuhnya.
+CREATE POLICY "Public Access Company Assets" ON storage.objects FOR SELECT USING ( bucket_id = 'company_assets' );
+CREATE POLICY "Upload Company Assets" ON storage.objects FOR INSERT WITH CHECK ( bucket_id = 'company_assets' );
+CREATE POLICY "Update Company Assets" ON storage.objects FOR UPDATE USING ( bucket_id = 'company_assets' );
+CREATE POLICY "Delete Company Assets" ON storage.objects FOR DELETE USING ( bucket_id = 'company_assets' );
+
+-- 14. Realtime Publication
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'profiles') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE profiles;
+    END IF;
+    -- Tambahkan tabel lain sesuai kebutuhan
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'posts') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE posts;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'comments') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE comments;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'replies') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE replies;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'likes') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE likes;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'jobs') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE jobs;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'missions') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE missions;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'store_items') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE store_items;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'store_transactions') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE store_transactions;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'xp_config') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE xp_config;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'mission_submissions') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE mission_submissions;
+    END IF;
+END $$;
+
+NOTIFY pgrst, 'reload schema';
